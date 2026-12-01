@@ -25,6 +25,7 @@ Splits uses the Garmin Connect Personal API with **your own** Personal API key, 
 | ![An activity: summary, coach's take and route](docs/screenshots/activity.png) | ![Sleep: last night, stages, sleep debt](docs/screenshots/sleep.png) |
 | ![HRV against your normal range](docs/screenshots/hrv.png) | ![Records and race predictions](docs/screenshots/records.png) |
 | ![Trends: a year of days](docs/screenshots/trends.png) | ![Explorer: countries and cities](docs/screenshots/explorer.png) |
+| ![Year in Sports: a story slide with the year's running](docs/screenshots/year.png) | ![Year in Sports: the poster at the end, to share](docs/screenshots/year-poster.png) |
 
 ## Get started
 1. [Download Splits](https://github.com/bytefabrika/splits-mac/releases/latest/download/Splits.zip), unzip it and move Splits to Applications.

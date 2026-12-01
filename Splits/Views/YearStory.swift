@@ -546,7 +546,7 @@ private struct ShapesView: View {
                 case .arc:
                     blob(Circle().fill(s.faint), size: 140 * w, x: -20 * w, y: g.size.height - 35 * w, delay: 0)
                     blob(Circle().fill(s.faint), size: 140 * w, x: -20 * w, y: g.size.height - 25 * w, delay: 0.1)
-                    blob(Circle().strokeBorder(s.ink, lineWidth: 2.5 * w).opacity(0.75), size: 16 * w, x: g.size.width - 26 * w, y: g.size.height - 52 * w, delay: 0.2)
+                    blob(Circle().strokeBorder(s.ink, lineWidth: 2 * w).opacity(0.75), size: 11 * w, x: g.size.width - 22 * w, y: g.size.height - 21 * w, delay: 0.2)
                 case .confetti:
                     if !reduceMotion { Confetti(width: g.size.width, height: g.size.height) }
                 }

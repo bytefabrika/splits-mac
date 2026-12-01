@@ -101,7 +101,7 @@ struct ContentView: View {
             if sync.lastSync != nil && !sync.isRunning { welcomed = true }
             // Sync on launch, at most once an hour, or right away if start coordinates still need filling in.
             let needsBackfill = !UserDefaults.standard.bool(forKey: "coordinatesBackfilled")
-            if hasKey, needsBackfill || (sync.lastSync.map { Date().timeIntervalSince($0) > 3600 } ?? true) {
+            if hasKey, !DebugFlags.noSync, needsBackfill || (sync.lastSync.map { Date().timeIntervalSince($0) > 3600 } ?? true) {
                 Task { await sync.run() }
             }
         }

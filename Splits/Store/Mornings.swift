@@ -87,7 +87,7 @@ final class Mornings {
         // Unit tests and the debug command-line modes launch the app too; leave Garmin alone then.
         let args = CommandLine.arguments.dropFirst()
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
-              !args.contains(where: { $0.hasSuffix("-test") }) else { return }
+              !args.contains(where: { $0.hasSuffix("-test") }), !DebugFlags.noSync else { return }
         // Redraw the widgets whenever new data comes in, a second later so a sync and a live refresh landing
         // together only write once.
         observer = NotificationCenter.default.addObserver(forName: .splitsDataChanged, object: nil, queue: .main) { [weak self] _ in

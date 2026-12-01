@@ -132,6 +132,14 @@ enum NightCache {
 }
 
 enum DebugFlags {
+    /// `-noSync YES` (Debug): no sync on launch and no background syncs, for screenshots without touching the server.
+    static var noSync: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "noSync")
+        #else
+        false
+        #endif
+    }
     /// `-scrollBottom YES` (Debug): long pages open scrolled to the end, for screenshots.
     static var scrollBottom: Bool {
         #if DEBUG
