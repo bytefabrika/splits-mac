@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @State private var newKey = ""
     @State private var confirmRemove = false
+    @State private var exporting = false
     @State private var message: String?
     @AppStorage(Mornings.notifyKey) private var morningNotification = true
     @State private var loginStatus = SMAppService.mainApp.status
@@ -56,9 +57,12 @@ struct SettingsView: View {
             }
 
             Section("Your data") {
-                Text("Everything Splits downloads stays on this Mac. Removing it deletes the key from your keychain and all downloaded data. Your online account isn't touched.")
+                Text("Everything Splits downloads stays on this Mac. Export it as CSV or JSON files to keep or use elsewhere. Removing it deletes the key from your keychain and all downloaded data. Your online account isn't touched.")
                     .font(.caption).foregroundStyle(.secondary)
-                Button("Remove Key and Data…", role: .destructive) { confirmRemove = true }
+                HStack {
+                    Button("Export Data…") { exporting = true }
+                    Button("Remove Key and Data…", role: .destructive) { confirmRemove = true }
+                }
             }
         }
         .formStyle(.grouped)
@@ -66,6 +70,7 @@ struct SettingsView: View {
         .contentMargins(.top, 8, for: .scrollContent)
         .onAppear { loginStatus = SMAppService.mainApp.status }
         .frame(width: 480, height: 680)  // tall enough that "Remove Key and Data…" isn't cut off
+        .sheet(isPresented: $exporting) { ExportSheet() }
         .confirmationDialog("Remove your key and everything Splits downloaded?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) {
                 Keychain.deleteKey()

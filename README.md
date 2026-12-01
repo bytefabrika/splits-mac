@@ -16,6 +16,8 @@ Splits uses the Garmin Connect Personal API with **your own** Personal API key, 
 - **Sleep** and **HRV**: last night in detail, your HRV against your own normal range, sleep debt, how regular your nights are and what tends to come before a good or bad morning.
 - **Trends** and **Records**: a year of days at a glance, year against year, aerobic form, personal records and race predictions.
 - **Explorer**: every country and city you've run in, year by year.
+- **Year in Sports**: your year as a story, one colourful slide after another (distance, hours, your sports, your busiest month, personal bests, countries, sleep), ending with a poster to share and a page with every number.
+- **Export**: everything Splits has downloaded (activities, daily health, best efforts) as CSV or JSON files, from File › Export Data.
 - Menu bar, widgets, a morning notification, and updates through Sparkle.
 
 | | |

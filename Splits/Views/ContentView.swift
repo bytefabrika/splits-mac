@@ -3,7 +3,7 @@ import SwiftUI
 
 enum SidebarItem: String, CaseIterable, Identifiable {
     case today = "Today", activities = "Activities", trends = "Trends", sleep = "Sleep", hrv = "HRV", records = "Records"
-    case explorer = "Explorer"
+    case explorer = "Explorer", year = "Year in Sports"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -14,6 +14,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .hrv: "waveform.path.ecg"
         case .records: "trophy"
         case .explorer: "globe.europe.africa"
+        case .year: "rosette"
         }
     }
 }
@@ -39,6 +40,7 @@ struct ContentView: View {
     #endif
     @Environment(\.openSettings) private var openSettings
     @State private var hasKey = Keychain.readKey() != nil
+    @State private var exporting = false
     /// Set once the first sync screen has been seen.
     @AppStorage("welcomed") private var welcomed = false
 
@@ -73,6 +75,7 @@ struct ContentView: View {
                     case .hrv: HRVView()
                     case .records: RecordsView()
                     case .explorer: ExplorerView()
+                    case .year: YearView()
                     }
                 }
                 .environment(\.format, Format(units: sync.units))
@@ -103,6 +106,8 @@ struct ContentView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .splitsKeyRemoved)) { _ in hasKey = false }
+        .onReceive(NotificationCenter.default.publisher(for: .splitsExport)) { _ in if hasKey && welcomed { exporting = true } }
+        .sheet(isPresented: $exporting) { ExportSheet() }
         .onReceive(NotificationCenter.default.publisher(for: .splitsShowPage)) { note in
             if let page = (note.object as? String).flatMap(SidebarItem.init(rawValue:)) { section = page }
         }
@@ -148,12 +153,23 @@ struct SplitsCommands: Commands {
                 .keyboardShortcut("r")
                 .disabled(sync.isRunning)
         }
+        CommandGroup(replacing: .importExport) {
+            Button("Export Data…") { showExport() }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
+        }
         CommandMenu("Go") {
             ForEach(Array(SidebarItem.allCases.enumerated()), id: \.element) { i, item in
                 Button(item.rawValue) { show(item) }
                     .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
             }
         }
+    }
+
+    private func showExport() {
+        if !NSApp.windows.contains(where: { $0.isVisible && ($0.identifier?.rawValue.hasPrefix("main") ?? false) }) {
+            openWindow(id: "main")
+        }
+        DispatchQueue.main.async { NotificationCenter.default.post(name: .splitsExport, object: nil) }
     }
 
     private func show(_ item: SidebarItem) {
@@ -169,6 +185,8 @@ extension Notification.Name {
     static let splitsKeyRemoved = Notification.Name("splitsKeyRemoved")
     /// A menu command picked a page.
     static let splitsShowPage = Notification.Name("splitsShowPage")
+    /// File › Export Data…
+    static let splitsExport = Notification.Name("splitsExport")
     /// A sync or the menu bar's live refresh finished: the widgets redraw.
     static let splitsDataChanged = Notification.Name("splitsDataChanged")
 }

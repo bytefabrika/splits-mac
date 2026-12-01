@@ -45,6 +45,8 @@ struct Format {
         guard let key else { return "–" }
         // Garmin's own spellings that read oddly.
         if let name = ["paddelball": "Padel", "hiit": "HIIT", "e_bike_fitness": "E-bike", "e_bike_mountain": "E-mountain bike"][key] { return name }
-        return key.replacingOccurrences(of: "_", with: " ").capitalized
+        // Some keys carry a version ("boating_v2"), which isn't part of the name.
+        let bare = key.replacingOccurrences(of: #"_v\d+$"#, with: "", options: .regularExpression)
+        return bare.replacingOccurrences(of: "_", with: " ").capitalized
     }
 }
