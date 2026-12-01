@@ -1,9 +1,12 @@
+import CryptoKit
 import Foundation
 
 enum GarminError: LocalizedError {
     case noKey
     case badKey
     case rateLimited
+    /// The token endpoint's own limit: 100 new tokens a day. Until it resets, nothing can sign in.
+    case tokenLimit(until: Date)
     case http(Int, String)
     case unexpected(String, String)
 
@@ -12,6 +15,8 @@ enum GarminError: LocalizedError {
         case .noKey: "Add your Personal API key first."
         case .badKey: "The key wasn't accepted. It may have expired or been deleted. Create a new one in Garmin Connect."
         case .rateLimited: "The server asked us to slow down. Try again in a few minutes."
+        case .tokenLimit(let until):
+            "The server's daily limit on sign-ins was reached. Splits tries again by itself after \(until.formatted(date: .omitted, time: .shortened)); nothing is lost."
         case .http(let code, let body): "The server answered \(code): \(body.prefix(200))"
         case .unexpected(let path, let detail): "Unexpected answer from \(path): \(detail)"
         }
@@ -30,28 +35,45 @@ actor GarminClient {
     private let key: () -> String?
     private let session: URLSession
     private let gap: TimeInterval
-    private var token: (value: String, expires: Date)?
+    /// Kept in the keychain too (`persist`), so relaunching doesn't use up the server's 100 tokens a day.
+    private var token: Keychain.Token?
+    private let persist: Bool
     private var lastRequest = Date.distantPast
+    /// After the token limit is hit, no new token is asked for before this.
+    private var blockedUntil = Date.distantPast
+    /// How long to wait when the server doesn't say ("retryInSeconds": -1).
+    static let tokenLimitWait: TimeInterval = 3600
 
     /// The app's client. One instance, so its gap between requests applies to everything.
     static let shared: GarminClient = {
         #if DEBUG
         // Debug command-line tests pass the key in the environment instead of reading the keychain.
-        if let key = ProcessInfo.processInfo.environment["SPLITS_KEY"] { return GarminClient(key: { key }) }
+        if let key = ProcessInfo.processInfo.environment["SPLITS_KEY"] { return GarminClient(key: { key }, persist: false) }
         #endif
-        return GarminClient()
+        return GarminClient(persist: true)
     }()
 
-    init(key: @escaping () -> String? = Keychain.readKey, session: URLSession = .shared, gap: TimeInterval = GarminClient.gap) {
+    init(key: @escaping () -> String? = Keychain.readKey, session: URLSession = .shared, gap: TimeInterval = GarminClient.gap,
+         persist: Bool = false) {
         self.key = key
         self.session = session
         self.gap = gap
+        self.persist = persist
     }
 
-    /// Exchanges the key for a bearer token. Garmin answers with the token as plain text.
+    /// A short fingerprint of the key, so a token is never used with a different key than it came from.
+    static func fingerprint(_ key: String) -> String {
+        SHA256.hash(data: Data(key.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The bearer token: the one in hand while it's valid, else a new one for the key (Garmin answers with the
+    /// token as plain text). `force` asks for a new one even if there is one.
     func authenticate(force: Bool = false) async throws -> String {
-        if !force, let token, token.expires > Date() { return token.value }
         guard let key = key()?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { throw GarminError.noKey }
+        let keyPrint = Self.fingerprint(key)
+        if token == nil, persist { token = Keychain.readToken() }
+        if !force, let token, token.keyPrint == keyPrint, token.expires > Date() { return token.value }
+        guard Date() >= blockedUntil else { throw GarminError.tokenLimit(until: blockedUntil) }
         var request = URLRequest(url: Self.base.appendingPathComponent(Self.tokenPath))
         request.httpMethod = "POST"
         request.setValue("ApiKey \(key)", forHTTPHeaderField: "Authorization")
@@ -59,6 +81,12 @@ actor GarminClient {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
             if status == 401 || status == 403 { throw GarminError.badKey }
+            if status == 429 {
+                // {"count":131,"limit":100,"retryInSeconds":-1,…}
+                let retry = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["retryInSeconds"] as? Double ?? -1
+                blockedUntil = Date().addingTimeInterval(retry > 0 ? retry : Self.tokenLimitWait)
+                throw GarminError.tokenLimit(until: blockedUntil)
+            }
             throw GarminError.http(status, String(decoding: data, as: UTF8.self))
         }
         var value = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -66,7 +94,9 @@ actor GarminClient {
         if value.hasPrefix("{"), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             value = (json["access_token"] ?? json["accessToken"] ?? json["token"]) as? String ?? value
         }
-        token = (value, Date().addingTimeInterval(Self.tokenLifetime))
+        let fresh = Keychain.Token(value: value, expires: Date().addingTimeInterval(Self.tokenLifetime), issued: Date(), keyPrint: keyPrint)
+        token = fresh
+        if persist { Keychain.saveToken(fresh) }
         return value
     }
 
@@ -92,7 +122,9 @@ actor GarminClient {
             switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
             case 200: return data
             case 204: return Data("null".utf8)
-            case 401 where !renewed:
+            // A 401 means the token was refused: renew it once, but not if it's brand new (that would spend
+            // the day's tokens on an answer that isn't about the token).
+            case 401 where !renewed && Date().timeIntervalSince(token?.issued ?? .distantPast) > 300:
                 renewed = true
                 _ = try await authenticate(force: true)
             case 401, 403: throw GarminError.badKey

@@ -28,6 +28,7 @@ A native macOS app that shows your own Garmin Connect data (activities, sleep, H
 - Daily briefing: `Coach.dailyFacts` + `ReportCard` on Today, written once a day after last night's sleep syncs, kept in UserDefaults. The recovery verdict and today's recommendation are decided in code; the on-device model only words them (it can't weigh numbers reliably).
 - Menu bar (`Views/MenuBar.swift`): `LiveToday` fetches today's Body Battery, heart rate, daily summary (stress durations) and steps when the panel opens and every 15 min; nothing stored. Skipped under XCTest.
 - `calendarDate` is **null** on days without data (sleep, HRV…): every DTO field is optional.
+- **Tokens: 100 a day.** The token endpoint answers 429 `{"count":131,"limit":100,"retryInSeconds":-1,…}` past 100 tokens (seen 2026-12-01, after every sync forced a new one). The token is kept in the keychain (account `garmin-token`, with expiry and a key fingerprint) and reused until it expires; syncs never force a new one; a 401 renews it only if it's over 5 minutes old; after a 429 no token is asked for for an hour (`GarminError.tokenLimit`). Download All stops on any rate limit.
 - No published rate limits and no rate headers: `GarminClient` sends one request at a time with a 0.35 s gap, retries 429 with backoff, renews the token once on 401.
 - A full sync of ~2,000 activities and a year of daily data takes ~30 s.
 

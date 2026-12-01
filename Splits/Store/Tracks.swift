@@ -228,6 +228,8 @@ final class ActivityFiles {
     private(set) var total = 0
     private(set) var failed = 0
     private(set) var bytes: Int64 = 0
+    /// Why it stopped early (the server's limit), shown under the buttons.
+    private(set) var stopped: String?
     private var task: Task<Void, Never>?
 
     private var withoutFile: Set<Int64> {
@@ -246,6 +248,7 @@ final class ActivityFiles {
         guard !running else { return }
         running = true
         failed = 0
+        stopped = nil
         task = Task {
             let have = await Tracks.shared.savedIDs().union(withoutFile)
             let todo = ids.filter { !have.contains($0) }
@@ -257,6 +260,16 @@ final class ActivityFiles {
                     _ = try await Tracks.shared.track(for: id, remember: false)
                 } catch ActivityFile.Failure.noFile {
                     withoutFile.insert(id)
+                } catch let error as GarminError {
+                    switch error {
+                    case .rateLimited, .tokenLimit:
+                        // Going on would only make it worse. What's downloaded is kept; Download All carries on later.
+                        stopped = error.localizedDescription
+                        bytes = await Tracks.shared.size()
+                        running = false
+                        return
+                    default: failed += 1
+                    }
                 } catch {
                     failed += 1
                 }

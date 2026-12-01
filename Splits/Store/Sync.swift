@@ -58,7 +58,8 @@ final class Sync {
         found = lastSync == nil ? stored() : Found()
         do {
             state = .running("Checking your key…")
-            _ = try await client.authenticate(force: true)
+            // The token in hand if it's still valid: the server hands out only 100 a day.
+            _ = try await client.authenticate()
             if let profile: ProfileDTO = try? await client.get(Endpoint.profile.0) {
                 units = profile.measurementSystem == "statute_us" ? "statute_us" : "metric"
                 defaults.set(units, forKey: "units")

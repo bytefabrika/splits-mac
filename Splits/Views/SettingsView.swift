@@ -52,6 +52,9 @@ struct SettingsView: View {
                             .help("Downloads the files Splits doesn't have yet, one at a time. About a second each.")
                     }
                 }
+                if let stopped = files.stopped {
+                    Text("Paused. \(stopped)").font(.caption).foregroundStyle(.orange)
+                }
                 if files.failed > 0 {
                     Text("\(files.failed) couldn't be downloaded. Try again later.").font(.caption).foregroundStyle(.orange)
                 }

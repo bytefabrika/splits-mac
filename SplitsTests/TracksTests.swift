@@ -44,3 +44,45 @@ final class TracksTests: XCTestCase {
         XCTAssertGreaterThan(size, 0)
     }
 }
+
+/// Tokens: reused while valid, and after the server's daily token limit no more are asked for.
+final class TokenTests: XCTestCase {
+    private func client(_ answer: @escaping (URLRequest) -> (Int, String)) -> GarminClient {
+        SyncTests.FakeGarmin.answer = answer
+        SyncTests.FakeGarmin.asked = []
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [SyncTests.FakeGarmin.self]
+        return GarminClient(key: { "key" }, session: URLSession(configuration: config), gap: 0)
+    }
+
+    private var tokenRequests: Int {
+        SyncTests.FakeGarmin.asked.filter { $0.url?.path == GarminClient.tokenPath }.count
+    }
+
+    func testTokenIsReused() async throws {
+        let c = client { r in r.url!.path == GarminClient.tokenPath ? (200, "token") : (200, "{}") }
+        _ = try await c.authenticate()
+        _ = try await c.getData("/a", accept: "*/*")
+        _ = try await c.getData("/b", accept: "*/*")
+        XCTAssertEqual(tokenRequests, 1)
+    }
+
+    func testTokenLimitStopsAsking() async throws {
+        let c = client { _ in (429, #"{"count":131,"limit":100,"retryInSeconds":-1,"rateLimitMetaData":2}"#) }
+        for _ in 0..<3 {
+            do {
+                _ = try await c.authenticate()
+                XCTFail("should be limited")
+            } catch GarminError.tokenLimit(let until) {
+                XCTAssertGreaterThan(until, Date().addingTimeInterval(3000))
+            }
+        }
+        XCTAssertEqual(tokenRequests, 1)
+    }
+
+    func testABrandNewTokenIsNotRenewedOn401() async throws {
+        let c = client { r in r.url!.path == GarminClient.tokenPath ? (200, "token") : (401, "") }
+        do { _ = try await c.getData("/a", accept: "*/*"); XCTFail() } catch {}
+        XCTAssertEqual(tokenRequests, 1)
+    }
+}
