@@ -7,6 +7,8 @@ struct SettingsView: View {
     @State private var newKey = ""
     @State private var confirmRemove = false
     @State private var exporting = false
+    @State private var activityIDs: [Int64] = []
+    private var files: ActivityFiles { .shared }
     @State private var message: String?
     @AppStorage(Mornings.notifyKey) private var morningNotification = true
     @State private var loginStatus = SMAppService.mainApp.status
@@ -28,6 +30,34 @@ struct SettingsView: View {
                     Link("Manage keys in Garmin Connect", destination: URL(string: "https://connect.garmin.com/app/settings/personalApiToken")!)
                 }
                 if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+            }
+
+            Section("Your data") {
+                Text("Everything Splits downloads stays on this Mac. Export it as CSV or JSON files to keep or use elsewhere.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Export Data…") { exporting = true }
+                LabeledContent("Activity files") {
+                    Text("\(files.done.formatted()) of \(files.total.formatted()) · \(ByteCountFormatter.string(fromByteCount: files.bytes, countStyle: .file))")
+                        .monospacedDigit()
+                }
+                Text("Each activity's original file (FIT, or TCX/GPX if uploaded from elsewhere), named by the id used in the export.")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Button("Show in Finder") { ActivityFiles.show() }
+                    if files.running {
+                        ProgressView(value: Double(files.done), total: Double(max(files.total, 1))).frame(width: 120)
+                        Button("Stop") { files.stop() }
+                    } else if files.done < files.total {
+                        Button("Download All") { files.start(activityIDs) }
+                            .help("Downloads the files Splits doesn't have yet, one at a time. About a second each.")
+                    }
+                }
+                if files.failed > 0 {
+                    Text("\(files.failed) couldn't be downloaded. Try again later.").font(.caption).foregroundStyle(.orange)
+                }
+                Text("Removing it deletes the key from your keychain and all downloaded data. Your online account isn't touched.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Remove Key and Data…", role: .destructive) { confirmRemove = true }
             }
 
             Section("In the background") {
@@ -56,20 +86,16 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
-            Section("Your data") {
-                Text("Everything Splits downloads stays on this Mac. Export it as CSV or JSON files to keep or use elsewhere. Removing it deletes the key from your keychain and all downloaded data. Your online account isn't touched.")
-                    .font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    Button("Export Data…") { exporting = true }
-                    Button("Remove Key and Data…", role: .destructive) { confirmRemove = true }
-                }
-            }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .contentMargins(.top, 8, for: .scrollContent)
         .onAppear { loginStatus = SMAppService.mainApp.status }
-        .frame(width: 480, height: 680)  // tall enough that "Remove Key and Data…" isn't cut off
+        .task {
+            activityIDs = ((try? context.fetch(FetchDescriptor<Activity>())) ?? []).map(\.garminId)
+            if !files.running { await files.count(activityIDs) }
+        }
+        .frame(width: 480, height: 820)  // tall enough that "Remove Key and Data…" isn't cut off
         .sheet(isPresented: $exporting) { ExportSheet() }
         .confirmationDialog("Remove your key and everything Splits downloaded?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) {
@@ -79,6 +105,7 @@ struct SettingsView: View {
                 try? context.save()
                 UserDefaults.standard.removeObject(forKey: "lastSync")
                 UserDefaults.standard.removeObject(forKey: "welcomed")
+                ActivityFiles.shared.forget()
                 Task { await Tracks.shared.removeAll(); await RecordStore.shared.removeAll() }
                 UserDefaults.standard.removeObject(forKey: "coordinatesBackfilled")
                 UserDefaults.standard.removeObject(forKey: Sync.reachedBackKey)

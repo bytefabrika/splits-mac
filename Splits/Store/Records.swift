@@ -4,7 +4,7 @@ import Observation
 // MARK: Personal records
 
 /// Every outdoor run's fastest 1 km, 5 km, 10 km, half and marathon, found once from its file and kept in
-/// one small JSON file. The files themselves aren't kept (that would be hundreds of MB).
+/// one small JSON file. The files are kept in the activity folder too, like every downloaded file.
 actor RecordStore {
     static let shared = RecordStore()
 
@@ -21,7 +21,7 @@ actor RecordStore {
     func doneIDs() -> Set<Int64> { Set(bests.keys) }
 
     func find(_ id: Int64) async throws {
-        let track = try await Tracks.shared.track(for: id, keep: false)
+        let track = try await Tracks.shared.track(for: id, remember: false)
         var found: [String: Double] = [:]
         for best in TrackAnalysis(track, maxSamples: 1).bests where Records.plausible(distance: best.distance, seconds: best.seconds) {
             found[best.id] = best.seconds

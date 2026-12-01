@@ -99,7 +99,7 @@ struct SplitsApp: App {
                 SettingsView()
                     .tabItem { Label("General", systemImage: "gearshape") }
                 LegalView()
-                    .frame(width: 480, height: 680)
+                    .frame(width: 480, height: 820)
                     .tabItem { Label("Legal", systemImage: "doc.text") }
             }
             .modelContainer(container)

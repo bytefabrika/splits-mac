@@ -1,12 +1,15 @@
+import AppKit
 import CoreLocation
 import Foundation
 
-/// Activity files, downloaded once when an activity is first opened and kept on this Mac.
+/// Activity files, downloaded once (when an activity is opened, its run is looked through for records, or
+/// "Download All" is used) and kept on this Mac, where Settings › Your data shows them in Finder.
 actor Tracks {
     static let shared = Tracks()
 
     private let client: GarminClient
-    private let folder: URL
+    /// Application Support/Activities: each activity's original file, named by its id, plus its details as JSON.
+    nonisolated let folder: URL
     private var memory: [Int64: Track] = [:]
 
     init(client: GarminClient = .shared,
@@ -16,15 +19,36 @@ actor Tracks {
         self.folder = folder
     }
 
-    /// `keep: false` reads a saved file if there is one but doesn't save a new download (for the record
-    /// finder, which goes through every run once and only needs the best efforts).
-    func track(for id: Int64, keep: Bool = true) async throws -> Track {
+    /// Files are named "<id>.fit", ".tcx" or ".gpx" after what's inside. Before 0.2 every file was saved as .fit.
+    private static let extensions = ["fit", "tcx", "gpx"]
+
+    private func savedFile(_ id: Int64) -> URL? {
+        Self.extensions.lazy.map { self.folder.appendingPathComponent("\(id).\($0)") }
+            .first { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    /// The activities with a file on this Mac.
+    func savedIDs() -> Set<Int64> {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return Set(names.compactMap { name in
+            let parts = name.split(separator: ".")
+            return parts.count == 2 && Self.extensions.contains(String(parts[1])) ? Int64(parts[0]) : nil
+        })
+    }
+
+    /// Bytes taken by the activity files.
+    func size() -> Int64 {
+        let names = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        return names.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+    }
+
+    /// The activity's track, from its saved file or downloaded (and then saved, unless `save` is false).
+    /// `remember: false` doesn't hold it in memory, for going through many at once.
+    func track(for id: Int64, save: Bool = true, remember: Bool = true) async throws -> Track {
         if let cached = memory[id] { return cached }
-        // The saved file keeps its old name whatever its format (FIT, TCX or GPX); the contents say which.
-        let file = folder.appendingPathComponent("\(id).fit")
-        if let saved = try? Data(contentsOf: file) {
+        if let file = savedFile(id), let saved = try? Data(contentsOf: file) {
             if let track = try? ActivityFile.decode(saved) {
-                if keep { memory[id] = track }
+                if remember { memory[id] = track }
                 return track
             }
             // 0.1 saved an empty file when the download had no FIT in it. Drop it and download again.
@@ -33,11 +57,12 @@ actor Tracks {
         let data = try ActivityFile.unpack(try await client.activityFile(id))
         let track = try ActivityFile.decode(data)
         // Only a file that could be read is kept, so a bad download is tried again next time.
-        if keep {
+        if save {
+            let ext = switch ActivityFile.format(of: data) { case .tcx: "tcx"; case .gpx: "gpx"; default: "fit" }
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try data.write(to: file, options: .atomic)
-            memory[id] = track
+            try data.write(to: folder.appendingPathComponent("\(id).\(ext)"), options: .atomic)
         }
+        if remember { memory[id] = track }
         return track
     }
 
@@ -188,5 +213,78 @@ struct TrackAnalysis {
             if fastest.isFinite { bests.append(Best(id: label, distance: target, seconds: fastest)) }
         }
         self.bests = bests
+    }
+}
+
+/// Downloads the files of every activity that doesn't have one yet, one at a time, so the activity folder
+/// holds all of them. Activities without a recorded file (entered by hand) are remembered and skipped.
+@MainActor @Observable
+final class ActivityFiles {
+    static let shared = ActivityFiles()
+    private static let noFileKey = "activitiesWithoutFile"
+
+    private(set) var running = false
+    private(set) var done = 0
+    private(set) var total = 0
+    private(set) var failed = 0
+    private(set) var bytes: Int64 = 0
+    private var task: Task<Void, Never>?
+
+    private var withoutFile: Set<Int64> {
+        get { Set((UserDefaults.standard.array(forKey: Self.noFileKey) as? [NSNumber] ?? []).map(\.int64Value)) }
+        set { UserDefaults.standard.set(newValue.map { NSNumber(value: $0) }, forKey: Self.noFileKey) }
+    }
+
+    func count(_ ids: [Int64]) async {
+        let have = await Tracks.shared.savedIDs().union(withoutFile)
+        total = ids.count
+        done = ids.filter { have.contains($0) }.count
+        bytes = await Tracks.shared.size()
+    }
+
+    func start(_ ids: [Int64]) {
+        guard !running else { return }
+        running = true
+        failed = 0
+        task = Task {
+            let have = await Tracks.shared.savedIDs().union(withoutFile)
+            let todo = ids.filter { !have.contains($0) }
+            total = ids.count
+            done = ids.count - todo.count
+            for (i, id) in todo.enumerated() {
+                if Task.isCancelled { break }
+                do {
+                    _ = try await Tracks.shared.track(for: id, remember: false)
+                } catch ActivityFile.Failure.noFile {
+                    withoutFile.insert(id)
+                } catch {
+                    failed += 1
+                }
+                done += 1
+                if i % 20 == 19 { bytes = await Tracks.shared.size() }
+            }
+            bytes = await Tracks.shared.size()
+            running = false
+        }
+    }
+
+    func stop() {
+        task?.cancel()
+        task = nil
+        running = false
+    }
+
+    func forget() {
+        stop()
+        UserDefaults.standard.removeObject(forKey: Self.noFileKey)
+        done = 0
+        bytes = 0
+    }
+
+    /// Opens the activity folder in Finder.
+    static func show() {
+        let folder = Tracks.shared.folder
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(folder)
     }
 }

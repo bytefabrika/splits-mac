@@ -156,6 +156,7 @@ struct SplitsCommands: Commands {
         CommandGroup(replacing: .importExport) {
             Button("Export Data…") { showExport() }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
+            Button("Show Activity Files in Finder") { ActivityFiles.show() }
         }
         CommandMenu("Go") {
             ForEach(Array(SidebarItem.allCases.enumerated()), id: \.element) { i, item in
