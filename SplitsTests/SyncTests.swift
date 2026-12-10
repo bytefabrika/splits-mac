@@ -155,4 +155,16 @@ final class SyncTests: XCTestCase {
         await sync.run()
         XCTAssertEqual(FakeGarmin.hrvRanges, ["/hrv-service/hrv/daily/2026-11-09/2026-11-12"])
     }
+
+    /// A ride saved as a run, removed in Splits: a sync, even a full one, doesn't bring it back.
+    func testRemovedActivitiesStayRemoved() async throws {
+        FakeGarmin.answer = garmin()
+        defaults.set([Int64(1)], forKey: Sync.removedKey)
+        let sync = makeSync()
+        await sync.run()
+        XCTAssertEqual(sync.state, .idle)
+        let ids = try container.mainContext.fetch(FetchDescriptor<Activity>()).map(\.garminId)
+        XCTAssertEqual(ids, [2])
+        XCTAssertEqual(sync.found.activities, 1, "the first-sync screen doesn't count it either")
+    }
 }

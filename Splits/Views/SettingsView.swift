@@ -112,6 +112,7 @@ struct SettingsView: View {
                 Task { await Tracks.shared.removeAll(); await RecordStore.shared.removeAll() }
                 UserDefaults.standard.removeObject(forKey: "coordinatesBackfilled")
                 UserDefaults.standard.removeObject(forKey: Sync.reachedBackKey)
+                UserDefaults.standard.removeObject(forKey: Sync.removedKey)
                 NotificationCenter.default.post(name: .splitsKeyRemoved, object: nil)
             }
         }

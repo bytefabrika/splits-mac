@@ -56,6 +56,9 @@ struct ActivityTableRow: Identifiable {
 struct ActivitiesView: View {
     @Query(sort: \Activity.start, order: .reverse) private var activities: [Activity]
     @Environment(\.format) private var format
+    @Environment(\.modelContext) private var context
+    /// The activity asked to be removed from Splits, while the confirmation shows.
+    @State private var removing: Set<Int64> = []
     @State private var search = ""
     @State private var sport: Sport?
     @State private var selection: ActivityTableRow.ID?
@@ -136,9 +139,24 @@ struct ActivitiesView: View {
                 .fixedSize()
             }
         }
-        // Double-click or Return opens the activity.
-        .contextMenu(forSelectionType: ActivityTableRow.ID.self) { _ in } primaryAction: { ids in
+        // Double-click or Return opens the activity; right-click can remove one Garmin got wrong (a ride saved as a run).
+        .contextMenu(forSelectionType: ActivityTableRow.ID.self) { ids in
+            if !ids.isEmpty {
+                Button("Remove from Splits…", role: .destructive) { removing = ids }
+            }
+        } primaryAction: { ids in
             if let id = ids.first { path.append(id) }
+        }
+        .confirmationDialog("Remove this activity from Splits?", isPresented: Binding(
+            get: { !removing.isEmpty }, set: { if !$0 { removing = [] } }
+        )) {
+            Button("Remove", role: .destructive) {
+                let ids = removing
+                selection = nil
+                Task { await Sync.remove(ids, context: context) }
+            }
+        } message: {
+            Text("It stays in Garmin Connect. Splits won't download it again, and any records it set are removed.")
         }
         .navigationTitle("Activities")
         .navigationSubtitle(summary)

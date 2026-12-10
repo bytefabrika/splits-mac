@@ -35,6 +35,11 @@ actor RecordStore {
         try? FileManager.default.removeItem(at: file)
     }
 
+    func remove(_ ids: Set<Int64>) {
+        for id in ids { bests[id] = nil }
+        save(force: true)
+    }
+
     private var unsaved = 0
     /// Saves every 10 finds, and at the end; losing a few on a crash only means finding them again.
     private func save(force: Bool = false) {

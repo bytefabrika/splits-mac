@@ -112,9 +112,33 @@ final class Sync {
         defaults.set(true, forKey: "coordinatesBackfilled")
     }
 
-    /// Returns the ids that are new to the store.
+    /// Activities removed in Splits (Activities › Remove from Splits). A sync never adds them back.
+    static let removedKey = "removedActivities"
+
+    static func removedIDs(_ defaults: UserDefaults = .standard) -> Set<Int64> {
+        Set(defaults.array(forKey: removedKey) as? [Int64] ?? [])
+    }
+
+    /// Removes activities from Splits, not from Garmin: the activity, its files and its records. Their ids are kept,
+    /// so a later sync, even a full one, doesn't bring them back.
+    static func remove(_ ids: Set<Int64>, context: ModelContext, defaults: UserDefaults = .standard) async {
+        guard !ids.isEmpty else { return }
+        defaults.set(Array(removedIDs(defaults).union(ids)), forKey: removedKey)
+        let list = Array(ids)
+        for activity in (try? context.fetch(FetchDescriptor<Activity>(predicate: #Predicate { list.contains($0.garminId) }))) ?? [] {
+            context.delete(activity)
+        }
+        try? context.save()
+        await Tracks.shared.remove(ids)
+        await RecordStore.shared.remove(ids)
+        NotificationCenter.default.post(name: .splitsDataChanged, object: nil)
+    }
+
+    /// Returns the ids that are new to the store. Activities removed in Splits are skipped.
     @discardableResult
     func upsert(_ dtos: [ActivityDTO]) -> Set<Int64> {
+        let removed = Self.removedIDs(defaults)
+        let dtos = dtos.filter { !removed.contains($0.activityId) }
         let ids = dtos.map(\.activityId)
         let existing = (try? context.fetch(FetchDescriptor<Activity>(predicate: #Predicate { ids.contains($0.garminId) }))) ?? []
         var byId = Dictionary(existing.map { ($0.garminId, $0) }, uniquingKeysWith: { a, _ in a })

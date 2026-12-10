@@ -97,6 +97,17 @@ actor Tracks {
         memory = [:]
         try? FileManager.default.removeItem(at: folder)
     }
+
+    /// Forgets these activities: their files, their details and what's held in memory.
+    func remove(_ ids: Set<Int64>) {
+        for id in ids {
+            memory[id] = nil
+            details[id] = nil
+            for ext in Self.extensions + ["json"] {
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent("\(id).\(ext)"))
+            }
+        }
+    }
 }
 
 /// What the activity screen shows, worked out from a track.
