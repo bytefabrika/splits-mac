@@ -15,6 +15,16 @@ final class APITests: XCTestCase {
         XCTAssertEqual(hr.values.first?.0, Date(timeIntervalSince1970: 1_794_253_080))
     }
 
+    /// Issue #1: a stretch sent twice and out of order drew the Energy chart back over itself.
+    func testBodyBatteryInTimeOrderOncePerMoment() throws {
+        let json = """
+        [{"date": "2026-12-02", "bodyBatteryValuesArray": [[1000, 50], [3000, 40], [2000, 45], [3000, 41], [4000, 38]]}]
+        """
+        let day = try XCTUnwrap(JSONDecoder().decode([BodyBatteryDayDTO].self, from: Data(json.utf8)).first)
+        XCTAssertEqual(day.levels.map { $0.0.timeIntervalSince1970 }, [1, 2, 3, 4])
+        XCTAssertEqual(day.levels.map(\.1), [50, 45, 41, 38], "the later copy of a moment wins")
+    }
+
     func testBodyBatteryDay() throws {
         let json = """
         [{"date": "2026-11-09", "charged": 30, "drained": 50,

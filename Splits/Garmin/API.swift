@@ -186,12 +186,7 @@ struct BodyBatteryDayDTO: Decodable {
     let date: String?
     let bodyBatteryValuesArray: [[Double?]]?
 
-    var levels: [(Date, Double)] {
-        (bodyBatteryValuesArray ?? []).compactMap { pair in
-            guard pair.count >= 2, let ms = pair[0], let level = pair[1] else { return nil }
-            return (Date(timeIntervalSince1970: ms / 1000), level)
-        }
-    }
+    var levels: [(Date, Double)] { timeSeries(bodyBatteryValuesArray) }
 }
 
 /// `heartRateValues`: `[[timestamp ms (GMT), bpm], …]`.
@@ -201,12 +196,7 @@ struct DailyHeartRateDTO: Decodable {
     let maxHeartRate: Int?
     let heartRateValues: [[Double?]]?
 
-    var values: [(Date, Double)] {
-        (heartRateValues ?? []).compactMap { pair in
-            guard pair.count >= 2, let ms = pair[0], let bpm = pair[1] else { return nil }
-            return (Date(timeIntervalSince1970: ms / 1000), bpm)
-        }
-    }
+    var values: [(Date, Double)] { timeSeries(heartRateValues) }
 }
 
 struct StepsDTO: Decodable {
@@ -253,4 +243,16 @@ enum Endpoint {
         ("/wellness-service/wellness/dailyHeartRate", ["date": date])
     }
     static let profile = ("/userprofile-service/userprofile/settings", [String: String]())
+}
+
+/// Garmin's [milliseconds, value] pairs as points in time order, one per moment. Garmin can send a stretch twice or
+/// out of order (after a late watch sync); a chart drawn through those points doubles back on itself, which showed
+/// as a fan of gaps in the Energy graph (issue #1).
+func timeSeries(_ pairs: [[Double?]]?) -> [(Date, Double)] {
+    var byTime: [Double: Double] = [:]
+    for pair in pairs ?? [] {
+        guard pair.count >= 2, let ms = pair[0], let value = pair[1] else { continue }
+        byTime[ms] = value
+    }
+    return byTime.sorted { $0.key < $1.key }.map { (Date(timeIntervalSince1970: $0.key / 1000), $0.value) }
 }
