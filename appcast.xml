@@ -5,6 +5,15 @@
     <description>New versions of Splits.</description>
     <language>en</language>
     <item>
+      <title>Version 0.2.2</title>
+      <pubDate>Thu, 24 Dec 2026 17:12:11 -0000</pubDate>
+      <sparkle:version>6</sparkle:version>
+      <sparkle:shortVersionString>0.2.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:releaseNotesLink>https://github.com/bytefabrika/splits-mac/releases/tag/v0.2.2</sparkle:releaseNotesLink>
+      <enclosure url="https://github.com/bytefabrika/splits-mac/releases/download/v0.2.2/Splits-0.2.2.zip" type="application/octet-stream" sparkle:edSignature="K2EqlP0PEoSlyhwG6IzLF81CK4Km6yZnVZA/Fy/J2IdVrizYs54sp0GzQIRXAeQfzM39wrEeECpwAIuYHjJdAA==" length="7107482" />
+    </item>
+    <item>
       <title>Version 0.2.1</title>
       <pubDate>Thu, 10 Dec 2026 21:03:54 -0000</pubDate>
       <sparkle:version>5</sparkle:version>
