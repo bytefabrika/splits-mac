@@ -1,4 +1,4 @@
-// splits.bytefabrika.io: a static page in public/, served by Cloudflare. No code runs, no cookies, no analytics.
+// splits.bytefabrika.io: a static page in public/, served by Cloudflare. No code runs, no cookies; visits counted by minik.cc.
 // Deploy with: npx wrangler deploy --config site/wrangler.jsonc
 // Local preview: npx wrangler dev --config site/wrangler.jsonc
 {
